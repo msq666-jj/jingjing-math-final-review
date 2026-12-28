@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="theme-color" content="#f8f4ed">
+  <title>晶晶的数学期末冲刺站</title>
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <script>
+    window.MathJax = {
+      tex: {
+        inlineMath: [["\\(", "\\)"]],
+        displayMath: [["$$", "$$"]],
+        processEscapes: true
+      },
+      options: {
+        skipHtmlTags: ["script", "noscript", "style", "textarea", "pre", "code"]
+      },
+      svg: { fontCache: "global" }
+    };
+  </script>
+  <script defer src="assets/tex-svg.js"></script>
+  <script defer src="assets/lucide.min.js"></script>
+  <script defer src="data.js"></script>
+  <script defer src="questions.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="brand-wrap">
+      <div class="brand-bow" aria-hidden="true"><span></span></div>
+      <a class="brand" href="#today" aria-label="返回今天">
+        <span class="brand-kicker">2026 秋 · 期末专属</span>
+        <strong>晶晶的数学冲刺站</strong>
+      </a>
+    </div>
+
+    <div class="header-status" aria-live="polite">
+      <div class="countdown-pill" id="exam-countdown"></div>
+      <button class="icon-button" id="quick-mode-button" type="button" title="切换今天的复习强度">
+        <i data-lucide="sliders-horizontal"></i>
+      </button>
+    </div>
+  </header>
+
+  <nav class="desktop-nav" aria-label="主导航">
+    <a href="#today" data-nav="today"><i data-lucide="sun"></i><span>今天</span></a>
+    <a href="#plan" data-nav="plan"><i data-lucide="calendar-days"></i><span>计划</span></a>
+    <a href="#points" data-nav="points"><i data-lucide="book-open-check"></i><span>考点</span></a>
+    <a href="#formulas" data-nav="formulas"><i data-lucide="sigma"></i><span>公式</span></a>
+    <a href="#redbook" data-nav="redbook"><i data-lucide="notebook-tabs"></i><span>红题本</span></a>
+    <a href="#sprint" data-nav="sprint"><i data-lucide="timer"></i><span>冲刺</span></a>
+  </nav>
+
+  <main id="app" class="app-shell"></main>
+
+  <nav class="mobile-nav" aria-label="手机主导航">
+    <a href="#today" data-nav="today"><i data-lucide="sun"></i><span>今天</span></a>
+    <a href="#plan" data-nav="plan"><i data-lucide="calendar-days"></i><span>计划</span></a>
+    <a href="#points" data-nav="points"><i data-lucide="book-open-check"></i><span>考点</span></a>
+    <a href="#formulas" data-nav="formulas"><i data-lucide="sigma"></i><span>公式</span></a>
+    <a href="#redbook" data-nav="redbook"><i data-lucide="notebook-tabs"></i><span>红题</span></a>
+    <a href="#sprint" data-nav="sprint"><i data-lucide="timer"></i><span>冲刺</span></a>
+  </nav>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <div class="modal-root" id="modal-root"></div>
+
+  <footer class="site-footer">
+    <p>只爱你最爱你晶晶宝宝。题可以慢慢做，分要一点一点拿稳。</p>
+    <small>照片与角色素材仅作个人学习站装饰 · <button class="text-button" type="button" id="credits-button">素材来源</button></small>
+  </footer>
+</body>
+</html>
