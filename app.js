@@ -5,6 +5,7 @@
   const toast = document.getElementById("toast");
   const headerCountdown = document.getElementById("exam-countdown");
   const quickModeButton = document.getElementById("quick-mode-button");
+  const globalSearchButton = document.getElementById("global-search-button");
   const creditsButton = document.getElementById("credits-button");
 
   if (!DATA || !app) return;
@@ -19,6 +20,7 @@
     formulaMastered: {},
     notes: {},
     mode: "standard",
+    cheerIndex: 0,
     timer: {
       subject: "algebra",
       duration: 7200,
@@ -35,6 +37,8 @@
   let flashFormulaId = null;
   let flashRevealed = false;
   let searchTimer = null;
+  let pointLimit = 12;
+  let formulaLimit = 12;
 
   const ui = {
     pointSearch: "",
@@ -48,6 +52,54 @@
   const pointsById = new Map(DATA.points.map((item) => [item.id, item]));
   const questionsById = new Map(DATA.questions.map((item) => [item.id, item]));
   const daysByDate = new Map(DATA.days.map((item) => [item.date, item]));
+
+  const CHEER_QUOTES = [
+    {
+      title: "先做完这一小题，再想下一题",
+      text: "晶晶宝宝，现在只打开今天保底任务里的第一题。不需要一次把整章弄完，先把眼前这一题做出来。",
+      tag: "立即行动"
+    },
+    {
+      title: "不会不是失败，是在帮红题本省时间",
+      text: "卡住超过两分钟就点开答案看第一步，然后关掉答案自己重写。标记“不会”不会丢人，它会让后面的复习更准。",
+      tag: "别硬耗"
+    },
+    {
+      title: "今天只要留下 3 个勾",
+      text: "完成标准不是“感觉学了很久”，而是任务卡上出现完成勾、红题本写下一句错因、对应题能独立再做一次。",
+      tag: "看完成标准"
+    },
+    {
+      title: "公式背会不等于会做题",
+      text: "看到公式先问自己：什么时候用、第一步写什么、最容易漏什么。答得出来，再去做对应题。",
+      tag: "条件记忆"
+    },
+    {
+      title: "拖拖拉拉也没关系，先按开始",
+      text: "只给自己五分钟：点开一张微讲义或一道题。五分钟后还想休息可以停，但不要连第一页都不打开。",
+      tag: "五分钟启动"
+    },
+    {
+      title: "你不是一个人在复习",
+      text: "帅齐把题、步骤和每天该做什么都放在这里了。你只需要照着卡片一项一项打勾，不要自己重新找资料。",
+      tag: "专属安排"
+    },
+    {
+      title: "做对一题，比收藏十套卷更有用",
+      text: "今天不追求看很多内容。独立做对一题、重做红题一题、说清一张公式，就是实际进度。",
+      tag: "减少选择"
+    },
+    {
+      title: "实在没精神就切到保底模式",
+      text: "不用因为状态不好就整天放弃。切换“今天很累”，完成 1—2 个最短任务，也比空着更靠近考试。",
+      tag: "弹性计划"
+    },
+    {
+      title: "最爱你的帅齐在给你加油",
+      text: "只爱你最爱你晶晶宝宝。今天把能拿的分拿稳，剩下的交给一步一步来。",
+      tag: "甜蜜彩蛋"
+    }
+  ];
 
   function loadState() {
     try {
@@ -100,8 +152,19 @@
     return short ? item.short : item.label;
   }
 
+  function pointVideoUrl(item) {
+    const textbook = item.subject === "analysis" ? "华东师大 数学分析 第六版" : "陈志杰 高等代数与解析几何";
+    const query = `${textbook} ${item.chapter} ${item.section} ${item.title}`;
+    return `https://search.bilibili.com/all?keyword=${encodeURIComponent(query)}`;
+  }
+
   function taskDate(task) {
     return state.taskMoves[task.id] || task.date;
+  }
+
+  function taskDateById(id) {
+    const item = DATA.tasks.find((task) => task.id === id);
+    return item ? taskDate(item) : "";
   }
 
   function tasksForDate(date) {
@@ -145,11 +208,23 @@
     return DATA.questions.filter(isRedQuestion);
   }
 
+  function relatedQuestionsForPoint(item) {
+    return DATA.questions.filter((question) => question.points.includes(item.id));
+  }
+
   function showToast(message) {
     toast.textContent = message;
     toast.classList.add("show");
     clearTimeout(showToast.timer);
     showToast.timer = setTimeout(() => toast.classList.remove("show"), 1900);
+  }
+
+  function celebrate(message) {
+    const layer = document.createElement("div");
+    layer.className = "celebration-layer";
+    layer.innerHTML = `<div class="celebration-message">${escapeHtml(message)}</div>${Array.from({ length: 16 }, (_, index) => `<i style="--i:${index};--x:${(index % 8) * 13 - 45}px;--d:${(index % 5) * 0.08}s"></i>`).join("")}`;
+    document.body.appendChild(layer);
+    setTimeout(() => layer.remove(), 1900);
   }
 
   function updateHeaderCountdown() {
@@ -224,7 +299,7 @@
     const mastered = Object.values(state.formulaMastered).filter(Boolean).length;
     const dayIndex = DATA.days.findIndex((item) => item.date === day.date);
     const dayOptions = DATA.days.map((item) => `<option value="${item.date}" ${item.date === day.date ? "selected" : ""}>${item.short} · ${item.label}${item.exam ? ` · ${item.exam === "数学分析" ? "数分考试" : "高代考试"}` : ""}</option>`).join("");
-    const cheer = cheerCard(dayIndex);
+    const cheer = cheerCard(day, dayIndex);
     const focusText = state.mode === "core"
       ? "今天只守保底任务，做到不中断就是胜利。"
       : state.mode === "sprint"
@@ -299,35 +374,24 @@
       </div>`;
   }
 
-  function cheerCard(dayIndex) {
-    const cards = [
-      {
-        className: "loopy",
-        image: "assets/loopy.jpg",
-        title: "小海狸说：慢慢来，也在前进",
-        text: "先拿保底分。会做的题不丢分，就是今天很实在的进步。"
-      },
-      {
-        className: "kitty",
-        image: "assets/kitty.jpg",
-        title: "蝴蝶结能量已送达",
-        text: "遇到计算先停半秒，看清符号再写。晶晶宝宝稳住。"
-      },
-      {
-        className: "junkai",
-        image: "assets/junkai.jpg",
-        title: "小凯加油签",
-        text: "这只是一张学习鼓励卡，不是明星语录。把会写的步骤写完整。"
-      }
-    ];
-    const card = cards[Math.abs(dayIndex) % cards.length];
+  function cheerCard(day) {
+    const index = Math.abs(Number(state.cheerIndex) || 0) % CHEER_QUOTES.length;
+    const quote = CHEER_QUOTES[index];
+    const dayTasks = tasksForDate(day.date);
+    const nextTask = dayTasks.find((task) => !state.taskDone[task.id]);
     return `
-      <section class="cheer-card ${card.className}">
-        <div>
-          <strong>${card.title}</strong>
-          <p>${card.text}</p>
+      <section class="cheer-card quote-pop" data-action="next-cheer" role="button" tabindex="0" aria-label="点击切换下一句鼓励">
+        <div class="mascot-stage" aria-hidden="true">
+          <img class="mascot-main" src="assets/loopy.png" alt="">
+          <img class="mascot-mini kitty-mini" src="assets/kitty.jpg" alt="">
+          <img class="mascot-mini junkai-mini" src="assets/junkai.jpg" alt="">
         </div>
-        <img src="${card.image}" alt="">
+        <div class="cheer-copy">
+          <span class="cheer-tag">${quote.tag} · 点一下换一句</span>
+          <strong>${quote.title}</strong>
+          <p>${quote.text}</p>
+          ${nextTask ? `<span class="next-action">下一项：${nextTask.title}</span>` : `<span class="next-action complete">今天当前模式的清单已经全部完成</span>`}
+        </div>
       </section>`;
   }
 
@@ -366,12 +430,67 @@
             <span class="priority-badge ${task.tier === "core" ? "p0" : task.tier === "standard" ? "p1" : "p2"}">${tierLabel(task.tier)} · ${task.minutes} 分钟</span>
             ${moveLabel ? `<span class="badge pink">${moveLabel}</span>` : ""}
           </div>
+          ${renderTaskGuide(task)}
         </div>
         <div class="task-actions">
           ${dateIndex > 0 ? `<button class="mini-button" type="button" data-action="move-task" data-id="${task.id}" data-direction="-1"><i data-lucide="arrow-left"></i>提前</button>` : ""}
           ${dateIndex < DATA.days.length - 1 ? `<button class="mini-button" type="button" data-action="move-task" data-id="${task.id}" data-direction="1">顺延<i data-lucide="arrow-right"></i></button>` : ""}
         </div>
       </article>`;
+  }
+
+  function renderTaskGuide(task) {
+    const pointItems = task.pointIds.map((id) => pointsById.get(id)).filter(Boolean);
+    const questionItems = task.questionIds.map((id) => questionsById.get(id)).filter(Boolean);
+    const links = [];
+
+    pointItems.slice(0, 4).forEach((item) => links.push(
+      `<button class="guide-link theory" type="button" data-action="open-point" data-id="${item.id}"><i data-lucide="book-open"></i>微讲义 · ${escapeHtml(item.title)}</button>`
+    ));
+    questionItems.forEach((item, index) => links.push(
+      `<button class="guide-link question" type="button" data-action="open-question" data-id="${item.id}"><i data-lucide="square-pen"></i>第 ${index + 1} 题 · ${escapeHtml(item.title)}</button>`
+    ));
+
+    const title = task.title;
+    if (!links.length && /公式|抽背|速览/.test(title)) {
+      links.push(`<button class="guide-link theory" type="button" data-action="go-formulas"><i data-lucide="sigma"></i>打开公式页直接抽背</button>`);
+    }
+    if (!links.length && /红题|订正|回收|错题/.test(title)) {
+      links.push(`<button class="guide-link theory" type="button" data-action="go-redbook"><i data-lucide="notebook-tabs"></i>打开红题本，只重做不会的题</button>`);
+    }
+    if (!links.length && /睡前/.test(title)) {
+      links.push(`<button class="guide-link theory" type="button" data-action="open-point" data-id="${task.subject === "analysis" ? "ma-6-3" : "ha-5-2"}"><i data-lucide="moon-star"></i>只看一张微讲义</button>`);
+      links.push(`<button class="guide-link question" type="button" data-action="go-redbook"><i data-lucide="notebook-tabs"></i>重看 2 道红题</button>`);
+    }
+    if (!links.length && /考试/.test(title)) {
+      links.push(`<span class="guide-link static"><i data-lucide="timer"></i>开考后先做会做的题，每道证明题至少写条件和结论</span>`);
+    }
+    if (!links.length) {
+      const fallbackPoint = task.subject === "analysis" ? "ma-6-1" : "ha-3-1";
+      links.push(`<button class="guide-link theory" type="button" data-action="open-point" data-id="${fallbackPoint}"><i data-lucide="book-open"></i>先看一张对应微讲义</button>`);
+    }
+
+    let standard = "完成后勾选，并在红题本留下真正卡住的那一步。";
+    if (questionItems.length) {
+      standard = `独立完成这 ${questionItems.length} 道题；对照答案后逐题标记状态；不会或会但慢的题写一句“卡在哪”，并进入红题本。`;
+    } else if (pointItems.length) {
+      standard = `看完 ${pointItems.length} 张微讲义后，不看卡片说出一条适用条件和第一步做法，再给自己标状态。`;
+    } else if (/公式|抽背|速览/.test(title)) {
+      standard = "随机抽 10 张公式，遮住答案口述；至少 7 张能同时说出公式、条件和触发信号才算完成。";
+    } else if (/红题|订正|回收|错题/.test(title)) {
+      standard = "从红题本重做每题，能独立写出关键一步后，把状态改成“稳了”或“会但慢”。";
+    } else if (/睡前/.test(title)) {
+      standard = "只做轻复习：抽 8 张公式并回看 2 道红题，不开新难题。";
+    } else if (/考试/.test(title)) {
+      standard = "按考试时间交卷；证明题即使不会完整，也写全已知、条件、辅助对象和能得到的第一步。";
+    }
+
+    return `
+      <div class="task-guide">
+        <div class="guide-label"><i data-lucide="list-checks"></i>现在具体做</div>
+        <div class="guide-links">${links.slice(0, task.questionIds.length > 8 ? 20 : 12).join("")}</div>
+        <p class="completion-standard"><strong>完成标准：</strong>${escapeHtml(standard)}</p>
+      </div>`;
   }
 
   function formatShortDate(iso) {
@@ -413,12 +532,13 @@
   }
 
   function renderPoints() {
-    const filtered = DATA.points.filter((item) => {
+    const allFiltered = DATA.points.filter((item) => {
       const haystack = `${item.title} ${item.summary} ${item.conditions} ${item.chapter} ${item.section}`.toLowerCase();
       return (ui.pointSubject === "all" || item.subject === ui.pointSubject)
         && (ui.pointPriority === "all" || item.priority === ui.pointPriority)
         && (!ui.pointSearch || haystack.includes(ui.pointSearch.toLowerCase()));
     });
+    const filtered = allFiltered.slice(0, pointLimit);
     return `
       <div class="page">
         ${pageHeading("考试范围", "考点清单", "难度按“基础之上、略低于中等”安排。先看条件与触发信号，再把对应题做到稳。", `<span class="badge pink">${DATA.points.length} 个考点</span>`)}
@@ -438,15 +558,17 @@
             <option value="P1" ${ui.pointPriority === "P1" ? "selected" : ""}>P1 提分内容</option>
             <option value="P2" ${ui.pointPriority === "P2" ? "selected" : ""}>P2 低优先级</option>
           </select>
-          <span class="badge">显示 ${filtered.length} 条</span>
+          <span class="badge">显示 ${filtered.length} / ${allFiltered.length} 条</span>
         </div>
         ${filtered.length ? `<div class="knowledge-grid">${filtered.map(renderPointCard).join("")}</div>` : emptyState("没有匹配的考点", "换一个关键词或清除筛选。")}
+        ${allFiltered.length > pointLimit ? `<div class="load-more-wrap"><button class="primary-button" type="button" data-action="load-more-points"><i data-lucide="chevron-down"></i>再显示 12 个考点</button><span>还剩 ${allFiltered.length - pointLimit} 个</span></div>` : ""}
       </div>`;
   }
 
   function renderPointCard(item) {
     const status = state.pointStatus[item.id] || "unknown";
     const statusLabel = { unknown: "还没开始", learning: "正在学", ready: "已经稳了" }[status];
+    const relatedQuestions = relatedQuestionsForPoint(item);
     return `
       <details class="knowledge-card" data-point-card="${item.id}">
         <summary>
@@ -473,19 +595,19 @@
               ["ready", "已经稳了"]
             ].map(([value, label]) => `<button class="status-button ${status === value ? "active" : ""}" type="button" data-action="point-status" data-id="${item.id}" data-value="${value}">${label}</button>`).join("")}
           </div>
-          ${item.questionIds?.length ? `
+          ${relatedQuestions.length ? `
             <div class="question-actions">
-              ${item.questionIds.map((id) => {
-                const question = questionsById.get(id);
-                return question ? `<button class="soft-button" type="button" data-action="open-question" data-id="${id}"><i data-lucide="file-text"></i>${question.sourceType === "exam" ? "做真题" : "做对应题"}</button>` : "";
-              }).join("")}
+              <button class="soft-button" type="button" data-action="open-point" data-id="${item.id}"><i data-lucide="book-open-text"></i>打开完整微讲义</button>
+              <a class="soft-button" href="${pointVideoUrl(item)}" target="_blank" rel="noreferrer"><i data-lucide="play-circle"></i>B 站按考点找讲解</a>
+              ${relatedQuestions.map((question) => `<button class="soft-button" type="button" data-action="open-question" data-id="${question.id}"><i data-lucide="file-text"></i>${escapeHtml(question.title)}</button>`).join("")}
             </div>` : ""}
         </div>
       </details>`;
   }
 
   function renderFormulas() {
-    const filtered = filteredFormulas();
+    const allFiltered = filteredFormulas();
+    const filtered = allFiltered.slice(0, formulaLimit);
     const flash = flashFormulaId ? DATA.formulas.find((item) => item.id === flashFormulaId) : null;
     return `
       <div class="page">
@@ -518,9 +640,11 @@
             <option value="P2" ${ui.formulaPriority === "P2" ? "selected" : ""}>P2 低频</option>
           </select>
           <button class="soft-button" type="button" data-action="print-formulas"><i data-lucide="printer"></i>打印当前公式</button>
+          <span class="badge">显示 ${filtered.length} / ${allFiltered.length} 张</span>
         </div>
         <div class="print-only"><h1>晶晶的数学公式清单</h1><p>${new Date().toLocaleDateString("zh-CN")} · 当前筛选 ${filtered.length} 张</p></div>
         ${filtered.length ? `<div class="formula-grid">${filtered.map(renderFormulaCard).join("")}</div>` : emptyState("没有匹配的公式", "换个关键词或清除筛选。")}
+        ${allFiltered.length > formulaLimit ? `<div class="load-more-wrap"><button class="primary-button" type="button" data-action="load-more-formulas"><i data-lucide="chevron-down"></i>再显示 12 张公式</button><span>还剩 ${allFiltered.length - formulaLimit} 张</span></div>` : ""}
       </div>`;
   }
 
@@ -577,7 +701,7 @@
   function emptyRedbook() {
     return `
       <div class="empty-state">
-        <img src="assets/loopy.jpg" alt="">
+        <img src="assets/loopy.png" alt="">
         <strong>红题本现在是空的</strong>
         开始做题后，把“不会”或“会但慢”的题标记出来，它们会自动出现在这里。
       </div>`;
@@ -767,6 +891,197 @@
     typesetMath(modalRoot);
   }
 
+  function openPoint(id) {
+    const item = pointsById.get(id);
+    if (!item) return;
+    const status = state.pointStatus[item.id] || "unknown";
+    const relatedQuestions = relatedQuestionsForPoint(item);
+    modalRoot.innerHTML = `
+      <div class="modal-backdrop" data-action="close-modal">
+        <article class="modal point-modal" role="dialog" aria-modal="true" aria-label="${escapeHtml(item.title)}">
+          <div class="modal-head">
+            <div>
+              <span class="eyebrow">${subjectLabel(item.subject)} · ${item.chapter} ${item.section}</span>
+              <h2>${escapeHtml(item.title)}</h2>
+            </div>
+            <button class="icon-button" type="button" data-action="close-modal"><i data-lucide="x"></i></button>
+          </div>
+          <div class="point-theory-block">
+            <h3><span>1</span>先弄懂它到底在说什么</h3>
+            <p>${escapeHtml(item.summary)}</p>
+            <div class="theory-callout"><strong>适用条件：</strong>${escapeHtml(item.conditions)}</div>
+          </div>
+          <div class="point-theory-block">
+            <h3><span>2</span>拿到题以后按这个顺序做</h3>
+            <ol class="theory-step-list">${item.cues.map((cue) => `<li>${escapeHtml(cue)}</li>`).join("")}</ol>
+          </div>
+          <div class="point-theory-block danger-block">
+            <h3><span>!</span>最容易丢分的地方</h3>
+            <p>${escapeHtml(item.pitfalls)}</p>
+          </div>
+          <div class="point-theory-block">
+            <h3><span>3</span>立刻检查是否真的会了</h3>
+            <p>不要只看答案。关掉本窗口后，独立完成下面的题；如果只能看懂步骤却写不出第一步，就标成“会但慢”。</p>
+            <div class="guide-links">
+              ${relatedQuestions.map((question, index) => `<button class="guide-link question" type="button" data-action="open-question" data-id="${question.id}"><i data-lucide="square-pen"></i>第 ${index + 1} 题 · ${escapeHtml(question.title)}</button>`).join("")}
+            </div>
+            <p class="completion-standard"><strong>完成标准：</strong>能说出适用条件 + 第一步方法，并独立做对至少 1 道对应题。</p>
+          </div>
+          <div class="modal-resource-row">
+            <a class="soft-button" href="${pointVideoUrl(item)}" target="_blank" rel="noreferrer"><i data-lucide="play-circle"></i>B 站查这个考点的讲解</a>
+            <span class="badge">课本：${escapeHtml(DATA.meta.scope[item.subject])} · ${item.chapter} ${item.section}</span>
+          </div>
+          <div class="question-actions">
+            <span class="guide-label">我的状态</span>
+            <div class="status-buttons">
+              ${[
+                ["unknown", "还没开始"],
+                ["learning", "正在学"],
+                ["ready", "已经稳了"]
+              ].map(([value, label]) => `<button class="status-button ${status === value ? "active" : ""}" type="button" data-action="point-status" data-id="${item.id}" data-value="${value}">${label}</button>`).join("")}
+            </div>
+          </div>
+        </article>
+      </div>`;
+    refreshIcons();
+    typesetMath(modalRoot);
+  }
+
+  function searchableText(values) {
+    return values.flat().filter(Boolean).join(" ").toLowerCase().replace(/\s+/g, " ");
+  }
+
+  function globalSearchHtml(query) {
+    const keyword = query.trim().toLowerCase();
+    if (!keyword) {
+      return `
+        <div class="search-overview">
+          <button type="button" data-action="global-suggestion" data-query="夹逼"><span>夹逼</span><small>极限计算</small></button>
+          <button type="button" data-action="global-suggestion" data-query="泰勒"><span>泰勒</span><small>展开与极限</small></button>
+          <button type="button" type="button" data-action="global-suggestion" data-query="秩"><span>秩</span><small>矩阵与方程组</small></button>
+          <button type="button" data-action="global-suggestion" data-query="证明"><span>证明题</span><small>模板与步骤</small></button>
+          <button type="button" data-action="global-suggestion" data-query="红题"><span>红题</span><small>当前薄弱点</small></button>
+          <button type="button" data-action="global-suggestion" data-query="极限"><span>极限</span><small>高频主线</small></button>
+        </div>
+        <div class="search-stat-grid">
+          <div><strong>${DATA.points.length}</strong><span>个考点</span></div>
+          <div><strong>${DATA.questions.length}</strong><span>道题</span></div>
+          <div><strong>${DATA.formulas.length}</strong><span>张公式</span></div>
+          <div><strong>${DATA.tasks.length}</strong><span>个任务</span></div>
+        </div>
+        <p class="search-empty-tip">可以搜知识点、题型、章节、公式名或“不会的条件”。</p>`;
+    }
+
+    const points = DATA.points.filter((item) => searchableText([
+      item.title, item.summary, item.conditions, item.cues, item.pitfalls, item.chapter, item.section, subjectLabel(item.subject)
+    ]).includes(keyword));
+    const questions = DATA.questions.filter((item) => searchableText([
+      item.title, item.stem, item.sourceLabel, item.questionType, item.tip, item.chapter, subjectLabel(item.subject)
+    ]).includes(keyword));
+    const formulas = DATA.formulas.filter((item) => searchableText([
+      item.title, item.conditions, item.cue, item.pitfall, item.chapter, subjectLabel(item.subject)
+    ]).includes(keyword));
+    const tasks = DATA.tasks.filter((item) => searchableText([
+      item.title, item.detail, tierLabel(item.tier), subjectLabel(item.subject)
+    ]).includes(keyword));
+
+    const section = (title, count, body) => count ? `<section class="search-result-section"><div class="search-result-title"><strong>${title}</strong><span>${count} 条</span></div>${body}</section>` : "";
+    const result = [
+      section("考点微讲义", points.length, points.slice(0, 8).map((item) => `
+        <button class="search-result-item" type="button" data-action="open-point" data-id="${item.id}">
+          <span class="result-kind point">考点</span><span><strong>${escapeHtml(item.title)}</strong><small>${subjectLabel(item.subject, true)} · ${item.chapter} ${item.section} · ${item.priority}</small></span>
+        </button>`).join("")),
+      section("可直接做的题", questions.length, questions.slice(0, 8).map((item) => `
+        <button class="search-result-item" type="button" data-action="open-question" data-id="${item.id}">
+          <span class="result-kind question">题目</span><span><strong>${escapeHtml(item.title)}</strong><small>${item.sourceType === "exam" ? "本校真题" : item.sourceType === "similar" ? "同类院校同型题" : "迁移题"} · ${escapeHtml(item.questionType)}</small></span>
+        </button>`).join("")),
+      section("公式与条件", formulas.length, formulas.slice(0, 8).map((item) => `
+        <button class="search-result-item" type="button" data-action="open-formula" data-id="${item.id}">
+          <span class="result-kind formula">公式</span><span><strong>${escapeHtml(item.title)}</strong><small>${subjectLabel(item.subject, true)} · ${item.chapter} · ${item.priority}</small></span>
+        </button>`).join("")),
+      section("每日任务", tasks.length, tasks.slice(0, 8).map((item) => `
+        <button class="search-result-item" type="button" data-action="search-open-task" data-date="${item.date}">
+          <span class="result-kind task">任务</span><span><strong>${escapeHtml(item.title)}</strong><small>${formatShortDate(item.date)} · ${tierLabel(item.tier)} · ${item.minutes} 分钟</small></span>
+        </button>`).join(""))
+    ].join("");
+
+    const biliUrl = `https://search.bilibili.com/all?keyword=${encodeURIComponent(`数学分析 高等代数 ${query} 期末复习`)}`;
+    return `
+      ${result || `<div class="empty-search-result"><strong>没有直接匹配</strong><p>换一个更短的关键词，例如“夹逼”“秩”“泰勒”或“证明”。</p></div>`}
+      <div class="search-outside-links">
+        <a class="soft-button" href="${biliUrl}" target="_blank" rel="noreferrer"><i data-lucide="play-circle"></i>在 B 站搜索“${escapeHtml(query)}”</a>
+      </div>`;
+  }
+
+  function updateGlobalSearchResults(query) {
+    const box = document.getElementById("global-search-results");
+    if (!box) return;
+    box.innerHTML = globalSearchHtml(query);
+    refreshIcons();
+    typesetMath(box);
+  }
+
+  function openGlobalSearch(query = "") {
+    modalRoot.innerHTML = `
+      <div class="modal-backdrop" data-action="close-modal">
+        <article class="modal global-search-modal" role="dialog" aria-modal="true" aria-label="搜索全部资料">
+          <div class="modal-head">
+            <div>
+              <span class="eyebrow">全站搜索</span>
+              <h2>找考点、题目、公式或任务</h2>
+            </div>
+            <button class="icon-button" type="button" data-action="close-modal"><i data-lucide="x"></i></button>
+          </div>
+          <label class="global-search-field">
+            <i data-lucide="search"></i>
+            <input id="global-search-input" type="search" value="${escapeHtml(query)}" placeholder="例如：夹逼、泰勒公式、秩、证明" data-action="global-search-input" autocomplete="off">
+          </label>
+          <div id="global-search-results">${globalSearchHtml(query)}</div>
+        </article>
+      </div>`;
+    refreshIcons();
+    typesetMath(modalRoot);
+    const input = document.getElementById("global-search-input");
+    if (input) {
+      input.focus();
+      input.setSelectionRange(input.value.length, input.value.length);
+    }
+  }
+
+  function openFormulaModal(id) {
+    const item = DATA.formulas.find((formulaItem) => formulaItem.id === id);
+    if (!item) return;
+    const mastered = formulaMastered(item.id);
+    modalRoot.innerHTML = `
+      <div class="modal-backdrop" data-action="close-modal">
+        <article class="modal formula-modal" role="dialog" aria-modal="true" aria-label="${escapeHtml(item.title)}">
+          <div class="modal-head">
+            <div>
+              <span class="eyebrow">${subjectLabel(item.subject)} · ${item.chapter} ${item.section || ""}</span>
+              <h2>${escapeHtml(item.title)}</h2>
+            </div>
+            <button class="icon-button" type="button" data-action="close-modal"><i data-lucide="x"></i></button>
+          </div>
+          <div class="formula-box">${escapeHtml(item.latex)}</div>
+          <div class="point-theory-block">
+            <h3><span>1</span>适用条件</h3><p>${escapeHtml(item.conditions)}</p>
+          </div>
+          <div class="point-theory-block">
+            <h3><span>2</span>看到什么就用</h3><p>${escapeHtml(item.cue)}</p>
+          </div>
+          <div class="point-theory-block danger-block">
+            <h3><span>!</span>常见坑</h3><p>${escapeHtml(item.pitfall)}</p>
+          </div>
+          <div class="modal-resource-row">
+            <button class="primary-button" type="button" data-action="toggle-formula" data-id="${item.id}"><i data-lucide="${mastered ? "badge-check" : "circle-check"}"></i>${mastered ? "已掌握" : "标记为已掌握"}</button>
+            <a class="soft-button" href="${pointVideoUrl({ subject: item.subject, chapter: item.chapter, section: "", title: item.title })}" target="_blank" rel="noreferrer"><i data-lucide="play-circle"></i>B 站查这张公式的讲解</a>
+          </div>
+        </article>
+      </div>`;
+    refreshIcons();
+    typesetMath(modalRoot);
+  }
+
   function closeModal() {
     modalRoot.innerHTML = "";
   }
@@ -872,6 +1187,11 @@
       state.taskDone[id] = !state.taskDone[id];
       saveState();
       render();
+      if (state.taskDone[id]) {
+        const dayTasks = tasksForDate(taskDateById(id) || DATA.tasks.find((item) => item.id === id)?.date);
+        const allDone = dayTasks.length && dayTasks.every((task) => state.taskDone[task.id]);
+        celebrate(allDone ? "这一天的任务全部完成，晶晶宝宝太稳啦！" : "完成一项！红题和公式进度已保存");
+      }
       return;
     }
     if (action === "move-task") {
@@ -893,11 +1213,63 @@
       location.hash = "#plan";
       return;
     }
+    if (action === "go-formulas") {
+      location.hash = "#formulas";
+      return;
+    }
+    if (action === "go-redbook") {
+      location.hash = "#redbook";
+      return;
+    }
+    if (action === "next-cheer") {
+      state.cheerIndex = (Number(state.cheerIndex || 0) + 1) % CHEER_QUOTES.length;
+      saveState();
+      render();
+      return;
+    }
+    if (action === "open-point") {
+      openPoint(target.dataset.id);
+      return;
+    }
+    if (action === "open-formula") {
+      openFormulaModal(target.dataset.id);
+      return;
+    }
+    if (action === "open-search") {
+      openGlobalSearch("");
+      return;
+    }
+    if (action === "global-suggestion") {
+      const query = target.dataset.query || "";
+      const input = document.getElementById("global-search-input");
+      if (input) input.value = query;
+      updateGlobalSearchResults(query);
+      document.getElementById("global-search-input")?.focus();
+      return;
+    }
+    if (action === "search-open-task") {
+      selectedPlanDate = target.dataset.date;
+      closeModal();
+      location.hash = "#plan";
+      return;
+    }
+    if (action === "load-more-points") {
+      pointLimit += 12;
+      render();
+      return;
+    }
+    if (action === "load-more-formulas") {
+      formulaLimit += 12;
+      render();
+      return;
+    }
     if (action === "point-status") {
       const id = target.dataset.id;
+      const keepPointModalOpen = Boolean(modalRoot.querySelector(".point-modal"));
       state.pointStatus[id] = target.dataset.value;
       saveState();
       render();
+      if (keepPointModalOpen) openPoint(id);
       showToast("考点状态已保存。");
       return;
     }
@@ -916,9 +1288,11 @@
     }
     if (action === "toggle-formula") {
       const id = target.dataset.id;
+      const keepFormulaModalOpen = Boolean(modalRoot.querySelector(".formula-modal"));
       state.formulaMastered[id] = !state.formulaMastered[id];
       saveState();
       render();
+      if (keepFormulaModalOpen) openFormulaModal(id);
       return;
     }
     if (action === "formula-random") {
@@ -962,18 +1336,22 @@
     }
     if (action === "point-subject") {
       ui.pointSubject = target.value;
+      pointLimit = 12;
       render();
     }
     if (action === "point-priority") {
       ui.pointPriority = target.value;
+      pointLimit = 12;
       render();
     }
     if (action === "formula-subject") {
       ui.formulaSubject = target.value;
+      formulaLimit = 12;
       render();
     }
     if (action === "formula-priority") {
       ui.formulaPriority = target.value;
+      formulaLimit = 12;
       render();
     }
   });
@@ -987,6 +1365,10 @@
       saveState();
       return;
     }
+    if (action === "global-search-input") {
+      updateGlobalSearchResults(target.value);
+      return;
+    }
     if (action === "point-search" || action === "formula-search") {
       clearTimeout(searchTimer);
       const value = target.value;
@@ -994,6 +1376,8 @@
       searchTimer = setTimeout(() => {
         if (action === "point-search") ui.pointSearch = value;
         else ui.formulaSearch = value;
+        if (action === "point-search") pointLimit = 12;
+        else formulaLimit = 12;
         render();
         const selector = action === "point-search" ? '[data-action="point-search"]' : '[data-action="formula-search"]';
         const restored = document.querySelector(selector);
@@ -1005,9 +1389,14 @@
 
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") closeModal();
+    if ((event.key === "Enter" || event.key === " ") && event.target.closest?.('[data-action="next-cheer"]')) {
+      event.preventDefault();
+      event.target.closest('[data-action="next-cheer"]').click();
+    }
   });
 
   quickModeButton.addEventListener("click", cycleMode);
+  globalSearchButton.addEventListener("click", () => openGlobalSearch(""));
   creditsButton.addEventListener("click", openCredits);
 
   window.addEventListener("hashchange", () => {
