@@ -32,4 +32,4 @@ D:\python.exe -m http.server 8765 --bind 127.0.0.1
 - 王俊凯照片：Wikimedia Commons，CC BY-SA 4.0。
 - Loopy 装饰图：萌娘百科公开预览，仅作个人学习站装饰，角色权利归原权利人。
 
-网站只包含完成复习功能所需文件，不上传原始 PDF、Word、教材扫描件或个人长期档案。
+网站只包含完成复习功能所需文件，不上传原始 PDF、Word、教材扫描件或个人长期档案。正式公网地址为 `https://msq666-jj.github.io/jingjing-math-final-review/`。
