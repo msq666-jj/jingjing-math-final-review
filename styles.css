@@ -690,6 +690,11 @@ svg {
   background: var(--pink-soft);
 }
 
+.teacher-badge {
+  color: #765213;
+  background: #f7e9bd;
+}
+
 .priority-badge.p0 {
   color: #873b42;
   background: var(--rose-soft);
@@ -713,6 +718,11 @@ svg {
 .source-badge.midterm {
   color: #8a3f70;
   background: #f4dff0;
+}
+
+.source-badge.teacher {
+  color: #765213;
+  background: #f7e9bd;
 }
 
 .source-badge.textbook,
@@ -1105,6 +1115,10 @@ svg {
 
 .question-card.source-midterm {
   border-left: 4px solid #bd6aa4;
+}
+
+.question-card.source-teacher {
+  border-left: 4px solid #d4a735;
 }
 
 .question-topline {
@@ -2103,6 +2117,13 @@ svg {
   .guide-link.question {
     color: #91365e;
     background: #fff8fb;
+  }
+
+  .guide-link.teacher-focus {
+    color: #765213;
+    background: #fff9e8;
+    border-color: #dfbd68;
+    box-shadow: 0 3px 9px rgba(180, 137, 42, 0.12);
   }
 
   .guide-link.static {

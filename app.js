@@ -168,6 +168,7 @@
       case "exam": return { className: "exam", text: "本校 2025 期末真题", short: "本校期末" };
       case "past_final": return { className: "exam", text: "本校历年期末真题", short: "历年期末" };
       case "midterm": return { className: "midterm", text: "本校历年期中真题", short: "本校期中" };
+      case "teacher": return { className: "teacher", text: "老师复习资料重点", short: "老师重点" };
       case "similar": return { className: "textbook", text: "同类院校同型题", short: "同类同型" };
       case "transfer": return { className: "transfer", text: "配套迁移题", short: "迁移练习" };
       default: return { className: "simulated", text: "模拟练习", short: "模拟练习" };
@@ -433,6 +434,7 @@
     const done = Boolean(state.taskDone[task.id]);
     const dateIndex = DATA.days.findIndex((day) => day.date === taskDate(task));
     const moveLabel = taskDate(task) !== task.date ? `已从 ${formatShortDate(task.date)} 移来` : "";
+    const teacherCount = task.questionIds.filter((id) => questionsById.get(id)?.sourceType === "teacher").length;
     return `
       <article class="task-row ${done ? "done" : ""}" data-task-id="${task.id}">
         <button class="task-check" type="button" data-action="toggle-task" data-id="${task.id}" aria-label="${done ? "取消完成" : "标记完成"}">
@@ -444,6 +446,7 @@
           <div class="task-meta">
             <span class="subject-badge ${task.subject === "analysis" ? "analysis" : task.subject === "algebra" ? "algebra" : ""}">${subjectLabel(task.subject, true)}</span>
             <span class="priority-badge ${task.tier === "core" ? "p0" : task.tier === "standard" ? "p1" : "p2"}">${tierLabel(task.tier)} · ${task.minutes} 分钟</span>
+            ${teacherCount ? `<span class="badge teacher-badge">老师资料重点 ${teacherCount} 题</span>` : ""}
             ${moveLabel ? `<span class="badge pink">${moveLabel}</span>` : ""}
           </div>
           ${renderTaskGuide(task)}
@@ -464,7 +467,7 @@
       `<button class="guide-link theory" type="button" data-action="open-point" data-id="${item.id}"><i data-lucide="book-open"></i>微讲义 · ${escapeHtml(item.title)}</button>`
     ));
     questionItems.forEach((item, index) => links.push(
-      `<button class="guide-link question" type="button" data-action="open-question" data-id="${item.id}"><i data-lucide="square-pen"></i>第 ${index + 1} 题 · ${escapeHtml(item.title)}</button>`
+      `<button class="guide-link question ${item.sourceType === "teacher" ? "teacher-focus" : ""}" type="button" data-action="open-question" data-id="${item.id}"><i data-lucide="${item.sourceType === "teacher" ? "star" : "square-pen"}"></i>${item.sourceType === "teacher" ? "老师重点 · " : `第 ${index + 1} 题 · `}${escapeHtml(item.title)}</button>`
     ));
 
     const title = task.title;
@@ -737,7 +740,7 @@
     const status = questionStatus(question.id);
     const source = questionSourceInfo(question);
     return `
-      <article class="question-card ${source.className === "exam" ? "source-exam" : source.className === "midterm" ? "source-midterm" : ""}" data-question-id="${question.id}">
+      <article class="question-card ${source.className === "exam" ? "source-exam" : source.className === "midterm" ? "source-midterm" : source.className === "teacher" ? "source-teacher" : ""}" data-question-id="${question.id}">
         <div class="question-topline">
           <span class="subject-badge ${question.subject}">${subjectLabel(question.subject, true)}</span>
           <span class="source-badge ${source.className}">${source.text}</span>
@@ -839,35 +842,39 @@
 
   function renderExamBankSection() {
     const trueQuestions = DATA.questions.filter((item) => ["exam", "past_final", "midterm"].includes(item.sourceType));
-    const filtered = trueQuestions.filter((item) => {
-      if (ui.examBankFilter === "all") return true;
+    const teacherQuestions = DATA.questions.filter((item) => item.sourceType === "teacher");
+    const allFeatured = [...trueQuestions, ...teacherQuestions];
+    const filtered = allFeatured.filter((item) => {
+      if (ui.examBankFilter === "all") return item.sourceType !== "teacher";
       return item.sourceType === ui.examBankFilter;
     });
     const shown = filtered.slice(0, ui.examQuestionLimit);
     const counts = {
       midterm: trueQuestions.filter((item) => item.sourceType === "midterm").length,
       past_final: trueQuestions.filter((item) => item.sourceType === "past_final").length,
-      exam: trueQuestions.filter((item) => item.sourceType === "exam").length
+      exam: trueQuestions.filter((item) => item.sourceType === "exam").length,
+      teacher: teacherQuestions.length
     };
     return `
       <section class="panel exam-bank-panel" style="margin-bottom:18px">
         <div class="panel-heading">
           <div>
-            <h2>本校历年真题库</h2>
-            <p>已核验 ${trueQuestions.length} 道本校真题：期中 ${counts.midterm} 道、历年期末 ${counts.past_final} 道、2025 期末 A 卷 ${counts.exam} 道。每个考点卡也会自动列出对应真题。</p>
+            <h2>本校历年真题与老师资料重点</h2>
+            <p>本校历年真题 ${trueQuestions.length} 道：期中 ${counts.midterm}、历年期末 ${counts.past_final}、2025 期末 A 卷 ${counts.exam}；另有老师复习资料经典例题 ${counts.teacher} 道。两类来源分开标注。</p>
           </div>
           <span class="badge pink">不是单张试卷题库</span>
         </div>
         <div class="segmented-filter no-print" style="margin-bottom:14px">
           ${[
-            ["all", `全部 ${trueQuestions.length}`],
+            ["all", `本校真题 ${trueQuestions.length}`],
             ["midterm", `本校期中 ${counts.midterm}`],
             ["past_final", `历年期末 ${counts.past_final}`],
-            ["exam", `2025 期末 A ${counts.exam}`]
+            ["exam", `2025 期末 A ${counts.exam}`],
+            ["teacher", `老师资料 ${counts.teacher}`]
           ].map(([value, label]) => `<button type="button" class="${ui.examBankFilter === value ? "active" : ""}" data-action="exam-bank-filter" data-filter="${value}">${label}</button>`).join("")}
         </div>
         <div class="question-list">${shown.map((item) => renderQuestionCard(item, false)).join("")}</div>
-        ${filtered.length > ui.examQuestionLimit ? `<div class="load-more-wrap"><button class="primary-button" type="button" data-action="load-more-exam"><i data-lucide="chevron-down"></i>再显示 6 道真题</button><span>还剩 ${filtered.length - ui.examQuestionLimit} 道</span></div>` : ""}
+        ${filtered.length > ui.examQuestionLimit ? `<div class="load-more-wrap"><button class="primary-button" type="button" data-action="load-more-exam"><i data-lucide="chevron-down"></i>再显示 6 道重点题</button><span>还剩 ${filtered.length - ui.examQuestionLimit} 道</span></div>` : ""}
       </section>`;
   }
 
