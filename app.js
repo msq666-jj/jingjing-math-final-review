@@ -44,9 +44,14 @@
     pointSearch: "",
     pointSubject: "all",
     pointPriority: "all",
+    pointChapter: "all",
     formulaSearch: "",
     formulaSubject: "all",
-    formulaPriority: "all"
+    formulaPriority: "all",
+    formulaChapter: "all",
+    examBankFilter: "all",
+    examQuestionLimit: 6,
+    sprintQuestionLimit: 4
   };
 
   const pointsById = new Map(DATA.points.map((item) => [item.id, item]));
@@ -156,6 +161,17 @@
     const textbook = item.subject === "analysis" ? "华东师大 数学分析 第六版" : "陈志杰 高等代数与解析几何";
     const query = `${textbook} ${item.chapter} ${item.section} ${item.title}`;
     return `https://search.bilibili.com/all?keyword=${encodeURIComponent(query)}`;
+  }
+
+  function questionSourceInfo(question) {
+    switch (question.sourceType) {
+      case "exam": return { className: "exam", text: "本校 2025 期末真题", short: "本校期末" };
+      case "past_final": return { className: "exam", text: "本校历年期末真题", short: "历年期末" };
+      case "midterm": return { className: "midterm", text: "本校历年期中真题", short: "本校期中" };
+      case "similar": return { className: "textbook", text: "同类院校同型题", short: "同类同型" };
+      case "transfer": return { className: "transfer", text: "配套迁移题", short: "迁移练习" };
+      default: return { className: "simulated", text: "模拟练习", short: "模拟练习" };
+    }
   }
 
   function taskDate(task) {
@@ -536,6 +552,7 @@
       const haystack = `${item.title} ${item.summary} ${item.conditions} ${item.chapter} ${item.section}`.toLowerCase();
       return (ui.pointSubject === "all" || item.subject === ui.pointSubject)
         && (ui.pointPriority === "all" || item.priority === ui.pointPriority)
+        && (ui.pointChapter === "all" || item.chapter === ui.pointChapter)
         && (!ui.pointSearch || haystack.includes(ui.pointSearch.toLowerCase()));
     });
     const filtered = allFiltered.slice(0, pointLimit);
@@ -557,6 +574,10 @@
             <option value="P0" ${ui.pointPriority === "P0" ? "selected" : ""}>P0 保底重点</option>
             <option value="P1" ${ui.pointPriority === "P1" ? "selected" : ""}>P1 提分内容</option>
             <option value="P2" ${ui.pointPriority === "P2" ? "selected" : ""}>P2 低优先级</option>
+          </select>
+          <select class="filter-select" data-action="point-chapter">
+            <option value="all" ${ui.pointChapter === "all" ? "selected" : ""}>全部章节</option>
+            ${["第一章","第二章","第三章","第四章","第五章","第六章","第七章"].map((chapter) => `<option value="${chapter}" ${ui.pointChapter === chapter ? "selected" : ""}>${chapter}</option>`).join("")}
           </select>
           <span class="badge">显示 ${filtered.length} / ${allFiltered.length} 条</span>
         </div>
@@ -639,6 +660,10 @@
             <option value="P1" ${ui.formulaPriority === "P1" ? "selected" : ""}>P1 常考</option>
             <option value="P2" ${ui.formulaPriority === "P2" ? "selected" : ""}>P2 低频</option>
           </select>
+          <select class="filter-select" data-action="formula-chapter">
+            <option value="all" ${ui.formulaChapter === "all" ? "selected" : ""}>全部章节</option>
+            ${["第一章","第二章","第三章","第四章","第五章","第六章","第七章"].map((chapter) => `<option value="${chapter}" ${ui.formulaChapter === chapter ? "selected" : ""}>${chapter}</option>`).join("")}
+          </select>
           <button class="soft-button" type="button" data-action="print-formulas"><i data-lucide="printer"></i>打印当前公式</button>
           <span class="badge">显示 ${filtered.length} / ${allFiltered.length} 张</span>
         </div>
@@ -653,6 +678,7 @@
       const haystack = `${item.title} ${item.conditions} ${item.cue} ${item.pitfall} ${item.chapter}`.toLowerCase();
       return (ui.formulaSubject === "all" || item.subject === ui.formulaSubject)
         && (ui.formulaPriority === "all" || item.priority === ui.formulaPriority)
+        && (ui.formulaChapter === "all" || item.chapter === ui.formulaChapter)
         && (!ui.formulaSearch || haystack.includes(ui.formulaSearch.toLowerCase()));
     });
   }
@@ -709,19 +735,12 @@
 
   function renderQuestionCard(question, openByDefault = false) {
     const status = questionStatus(question.id);
-    const sourceClass = question.sourceType === "exam" ? "exam" : question.sourceType === "similar" ? "textbook" : question.sourceType;
-    const sourceText = question.sourceType === "exam"
-      ? "本校 A 卷真题"
-      : question.sourceType === "similar"
-        ? "同类院校同型题"
-        : question.sourceType === "transfer"
-          ? "A 卷迁移题"
-          : "模拟卷题目";
+    const source = questionSourceInfo(question);
     return `
-      <article class="question-card ${question.sourceType === "exam" ? "source-exam" : ""}" data-question-id="${question.id}">
+      <article class="question-card ${source.className === "exam" ? "source-exam" : source.className === "midterm" ? "source-midterm" : ""}" data-question-id="${question.id}">
         <div class="question-topline">
           <span class="subject-badge ${question.subject}">${subjectLabel(question.subject, true)}</span>
-          <span class="source-badge ${sourceClass}">${sourceText}</span>
+          <span class="source-badge ${source.className}">${source.text}</span>
           <span class="priority-badge ${priorityForQuestion(question)}">${priorityForQuestion(question)}</span>
           <span class="question-type">${question.questionType}${question.score ? ` · ${question.score}` : ""}</span>
         </div>
@@ -773,12 +792,14 @@
           <p style="color:var(--ink-soft);font-size:13px;margin:0">${DATA.meta.scope[subject]}</p>
         </article>`;
     }).join("");
-    const sprintQuestions = sprintQuestionIds().map((id) => questionsById.get(id)).filter(Boolean);
+    const allSprintQuestions = sprintQuestionIds().map((id) => questionsById.get(id)).filter(Boolean);
+    const sprintQuestions = allSprintQuestions.slice(0, ui.sprintQuestionLimit);
 
     return `
       <div class="page">
-        ${pageHeading("按考试节奏走", "整卷计时与考前收束", "高代 A 卷是本校真题，120 分钟；数分模拟按同类师范院校卷型重排，90 分钟，不冒称广西师大原卷。")}
+        ${pageHeading("按考试节奏走", "本校历年真题库与整卷计时", "已纳入高代、数分多届期中和历年期末真题；2025—2026 数分期末原卷尚未获得，因此该部分模拟仍明确标注为同类院校同型题。")}
         <div class="exam-grid">${examCards}</div>
+        ${renderExamBankSection()}
         <section class="timer-panel">
           <div>
             <span class="eyebrow" style="color:#f0b4c2"><i data-lucide="timer"></i>限时训练</span>
@@ -811,8 +832,43 @@
           </div>
           <p style="color:var(--ink-soft);font-size:13px">${DATA.meta.sourceNote}</p>
           <div class="question-list" style="margin-top:16px">${sprintQuestions.map((item) => renderQuestionCard(item, false)).join("")}</div>
+          ${allSprintQuestions.length > ui.sprintQuestionLimit ? `<div class="load-more-wrap"><button class="primary-button" type="button" data-action="load-more-sprint"><i data-lucide="chevron-down"></i>再显示 4 道本套题</button><span>还剩 ${allSprintQuestions.length - ui.sprintQuestionLimit} 道</span></div>` : ""}
         </section>
       </div>`;
+  }
+
+  function renderExamBankSection() {
+    const trueQuestions = DATA.questions.filter((item) => ["exam", "past_final", "midterm"].includes(item.sourceType));
+    const filtered = trueQuestions.filter((item) => {
+      if (ui.examBankFilter === "all") return true;
+      return item.sourceType === ui.examBankFilter;
+    });
+    const shown = filtered.slice(0, ui.examQuestionLimit);
+    const counts = {
+      midterm: trueQuestions.filter((item) => item.sourceType === "midterm").length,
+      past_final: trueQuestions.filter((item) => item.sourceType === "past_final").length,
+      exam: trueQuestions.filter((item) => item.sourceType === "exam").length
+    };
+    return `
+      <section class="panel exam-bank-panel" style="margin-bottom:18px">
+        <div class="panel-heading">
+          <div>
+            <h2>本校历年真题库</h2>
+            <p>已核验 ${trueQuestions.length} 道本校真题：期中 ${counts.midterm} 道、历年期末 ${counts.past_final} 道、2025 期末 A 卷 ${counts.exam} 道。每个考点卡也会自动列出对应真题。</p>
+          </div>
+          <span class="badge pink">不是单张试卷题库</span>
+        </div>
+        <div class="segmented-filter no-print" style="margin-bottom:14px">
+          ${[
+            ["all", `全部 ${trueQuestions.length}`],
+            ["midterm", `本校期中 ${counts.midterm}`],
+            ["past_final", `历年期末 ${counts.past_final}`],
+            ["exam", `2025 期末 A ${counts.exam}`]
+          ].map(([value, label]) => `<button type="button" class="${ui.examBankFilter === value ? "active" : ""}" data-action="exam-bank-filter" data-filter="${value}">${label}</button>`).join("")}
+        </div>
+        <div class="question-list">${shown.map((item) => renderQuestionCard(item, false)).join("")}</div>
+        ${filtered.length > ui.examQuestionLimit ? `<div class="load-more-wrap"><button class="primary-button" type="button" data-action="load-more-exam"><i data-lucide="chevron-down"></i>再显示 6 道真题</button><span>还剩 ${filtered.length - ui.examQuestionLimit} 道</span></div>` : ""}
+      </section>`;
   }
 
   function sprintQuestionIds() {
@@ -857,12 +913,13 @@
     const question = questionsById.get(id);
     if (!question) return;
     const related = question.points.map((pointId) => pointsById.get(pointId)).filter(Boolean);
+    const source = questionSourceInfo(question);
     modalRoot.innerHTML = `
       <div class="modal-backdrop" data-action="close-modal">
         <article class="modal" role="dialog" aria-modal="true" aria-label="${escapeHtml(question.title)}" data-stop-close>
           <div class="modal-head">
             <div>
-              <span class="eyebrow">${question.sourceType === "exam" ? "本校 A 卷真题" : question.sourceType === "similar" ? "同类院校同型题" : "配套练习"}</span>
+              <span class="eyebrow">${source.text}</span>
               <h2>${escapeHtml(question.title)}</h2>
             </div>
             <button class="icon-button" type="button" data-action="close-modal"><i data-lucide="x"></i></button>
@@ -993,7 +1050,7 @@
         </button>`).join("")),
       section("可直接做的题", questions.length, questions.slice(0, 8).map((item) => `
         <button class="search-result-item" type="button" data-action="open-question" data-id="${item.id}">
-          <span class="result-kind question">题目</span><span><strong>${escapeHtml(item.title)}</strong><small>${item.sourceType === "exam" ? "本校真题" : item.sourceType === "similar" ? "同类院校同型题" : "迁移题"} · ${escapeHtml(item.questionType)}</small></span>
+          <span class="result-kind question">题目</span><span><strong>${escapeHtml(item.title)}</strong><small>${questionSourceInfo(item).short} · ${escapeHtml(item.questionType)}</small></span>
         </button>`).join("")),
       section("公式与条件", formulas.length, formulas.slice(0, 8).map((item) => `
         <button class="search-result-item" type="button" data-action="open-formula" data-id="${item.id}">
@@ -1263,6 +1320,22 @@
       render();
       return;
     }
+    if (action === "exam-bank-filter") {
+      ui.examBankFilter = target.dataset.filter || "all";
+      ui.examQuestionLimit = 6;
+      render();
+      return;
+    }
+    if (action === "load-more-exam") {
+      ui.examQuestionLimit += 6;
+      render();
+      return;
+    }
+    if (action === "load-more-sprint") {
+      ui.sprintQuestionLimit += 4;
+      render();
+      return;
+    }
     if (action === "point-status") {
       const id = target.dataset.id;
       const keepPointModalOpen = Boolean(modalRoot.querySelector(".point-modal"));
@@ -1344,6 +1417,11 @@
       pointLimit = 12;
       render();
     }
+    if (action === "point-chapter") {
+      ui.pointChapter = target.value;
+      pointLimit = 12;
+      render();
+    }
     if (action === "formula-subject") {
       ui.formulaSubject = target.value;
       formulaLimit = 12;
@@ -1351,6 +1429,11 @@
     }
     if (action === "formula-priority") {
       ui.formulaPriority = target.value;
+      formulaLimit = 12;
+      render();
+    }
+    if (action === "formula-chapter") {
+      ui.formulaChapter = target.value;
       formulaLimit = 12;
       render();
     }

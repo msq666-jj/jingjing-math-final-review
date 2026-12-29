@@ -710,6 +710,11 @@ svg {
   background: var(--rose-soft);
 }
 
+.source-badge.midterm {
+  color: #8a3f70;
+  background: #f4dff0;
+}
+
 .source-badge.textbook,
 .source-badge.transfer {
   color: #675630;
@@ -1096,6 +1101,10 @@ svg {
 
 .question-card.source-exam {
   border-left: 4px solid var(--pink-deep);
+}
+
+.question-card.source-midterm {
+  border-left: 4px solid #bd6aa4;
 }
 
 .question-topline {
