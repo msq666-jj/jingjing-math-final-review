@@ -8,7 +8,23 @@
   const globalSearchButton = document.getElementById("global-search-button");
   const creditsButton = document.getElementById("credits-button");
 
-  if (!DATA || !app) return;
+  if (!DATA || !app) {
+    if (app) {
+      app.innerHTML = '<div class="empty-state"><strong>资料没有加载成功</strong>请刷新页面后重试。</div>';
+    }
+    return;
+  }
+
+  window.addEventListener("error", () => {
+    if (!app.innerHTML.trim()) {
+      app.innerHTML = '<div class="empty-state"><strong>页面启动失败</strong>请刷新一次；如果仍失败，请把手机型号和浏览器告诉帅齐。</div>';
+    }
+  });
+  window.addEventListener("unhandledrejection", () => {
+    if (!app.innerHTML.trim()) {
+      app.innerHTML = '<div class="empty-state"><strong>页面启动失败</strong>请刷新一次；如果仍失败，请把手机型号和浏览器告诉帅齐。</div>';
+    }
+  });
 
   const STORAGE_KEY = DATA.meta.storageKey;
   const defaultState = {
@@ -109,15 +125,19 @@
   function loadState() {
     try {
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-      if (!saved || saved.version !== defaultState.version) return structuredClone(defaultState);
+      if (!saved || saved.version !== defaultState.version) return cloneState(defaultState);
       return {
-        ...structuredClone(defaultState),
+        ...cloneState(defaultState),
         ...saved,
         timer: { ...defaultState.timer, ...(saved.timer || {}) }
       };
     } catch {
-      return structuredClone(defaultState);
+      return cloneState(defaultState);
     }
+  }
+
+  function cloneState(value) {
+    return JSON.parse(JSON.stringify(value));
   }
 
   function saveState() {
@@ -144,11 +164,11 @@
 
   function escapeHtml(value) {
     return String(value ?? "")
-      .replaceAll("&", "&amp;")
-      .replaceAll("<", "&lt;")
-      .replaceAll(">", "&gt;")
-      .replaceAll('"', "&quot;")
-      .replaceAll("'", "&#039;");
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#039;");
   }
 
   function subjectLabel(subject, short = false) {
@@ -1012,7 +1032,7 @@
   }
 
   function searchableText(values) {
-    return values.flat().filter(Boolean).join(" ").toLowerCase().replace(/\s+/g, " ");
+    return [].concat(...values).filter(Boolean).join(" ").toLowerCase().replace(/\s+/g, " ");
   }
 
   function globalSearchHtml(query) {
