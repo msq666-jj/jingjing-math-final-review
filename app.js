@@ -30,6 +30,10 @@
     }
   };
 
+  const pointsById = new Map(DATA.points.map((item) => [item.id, item]));
+  const questionsById = new Map(DATA.questions.map((item) => [item.id, item]));
+  const daysByDate = new Map(DATA.days.map((item) => [item.date, item]));
+
   let state = loadState();
   let currentRoute = (location.hash || "#today").slice(1);
   let selectedPlanDate = scheduleDayForNow().date;
@@ -53,10 +57,6 @@
     examQuestionLimit: 6,
     sprintQuestionLimit: 4
   };
-
-  const pointsById = new Map(DATA.points.map((item) => [item.id, item]));
-  const questionsById = new Map(DATA.questions.map((item) => [item.id, item]));
-  const daysByDate = new Map(DATA.days.map((item) => [item.date, item]));
 
   const CHEER_QUOTES = [
     {
